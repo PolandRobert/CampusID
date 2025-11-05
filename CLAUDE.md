@@ -42,12 +42,16 @@ Web3 Campus Digital Identity + Points Ecosystem for StarkNet Re{Solve} Hackathon
 /frontend/                  # React H5 mobile application
   src/
     /components/           # Reusable UI components
-      AvatarPicker.tsx     # NFT avatar selection
-      index.ts            # Component exports
+      Button.tsx         # Styled button component
+      Card.tsx           # Card container component
+      Loading.tsx        # Loading spinner component
+      AvatarPicker.tsx   # NFT avatar selection dialog
+      StatusBar.tsx      # Top navigation status bar
+      index.ts           # Component exports
     /contexts/             # React Context providers
-      WalletContext.tsx   # ArgentX wallet connection
-      AppContext.tsx      # Application state
-      ToastContext.tsx    # Notification system
+      AppContext.tsx     # Application state (demo mode, dark mode, language)
+      ToastContext.tsx   # Notification system
+      WalletContext.tsx  # ArgentX wallet connection
     /pages/               # Route components
       Login.tsx          # Wallet connection page
       Home.tsx           # Student certificate display
@@ -58,12 +62,19 @@ Web3 Campus Digital Identity + Points Ecosystem for StarkNet Re{Solve} Hackathon
       studentNFT.ts      # StudentNFT contract service
       campusToken.ts     # CampusToken contract service
       mockServices.ts    # Development mock services
+      index.ts           # Service exports
+    /types/               # TypeScript type definitions
+      index.ts           # Shared types
     /utils/               # Utilities and constants
       constants.ts       # Contract addresses and config
       mockData.ts        # Mock data for development
+      helpers.ts         # Utility functions (formatting, conversion)
     App.tsx              # Main application component
     App.css              # Global styles
+    main.tsx             # Application entry point
+  .env.example           # Environment variable template
   package.json           # Frontend dependencies
+  vite.config.ts         # Vite build configuration
 ```
 
 ## Core Smart Contract Logic
@@ -81,10 +92,20 @@ Web3 Campus Digital Identity + Points Ecosystem for StarkNet Re{Solve} Hackathon
 
 ## Development Commands
 
+**Initial Setup:**
+```bash
+# Frontend setup
+cd frontend
+cp .env.example .env  # Create environment file
+npm install           # Install dependencies
+
+# For demo mode, .env.example already has empty contract addresses
+# For production mode, deploy contracts first (see Deployment section)
+```
+
 **Frontend Development:**
 ```bash
 cd frontend
-npm install           # Install dependencies
 npm run dev          # Start development server on localhost:5173
 npm run build        # Build for production
 npm run lint         # Run ESLint checks
@@ -116,14 +137,34 @@ cd frontend && npx tsc --noEmit
 
 **Deployment:**
 ```bash
-# Manual deployment via starkli (no deployment scripts exist in codebase)
+# Automated deployment using deploy.sh script
 cd contracts
 scarb build  # Compile to Sierra and CASM
 
-# Deploy using starkli commands (requires starkli CLI installed)
-# 1. Declare contracts: starkli declare target/dev/campus_contracts_StudentNFT.contract_class.json
-# 2. Deploy contracts: starkli deploy <class_hash> <constructor_args>
-# 3. Update frontend/.env with deployed contract addresses
+# Set your private key (required for deployment)
+export PRIVATE_KEY=<your_private_key>
+
+# Run deployment script (automatically declares and deploys both contracts)
+bash deploy.sh
+
+# The deploy.sh script will:
+# 1. Check for starkli installation and PRIVATE_KEY env var
+# 2. Declare StudentNFT contract → get class hash
+# 3. Declare CampusToken contract → get class hash
+# 4. Deploy StudentNFT (no constructor args)
+# 5. Deploy CampusToken (with initial_owner = deployer account)
+# 6. Create/update frontend/.env with deployed addresses
+# 7. Set VITE_DEMO_MODE=false for production mode
+# 8. Backup existing .env to .env.backup if it exists
+
+# Deploy script configuration (hardcoded in deploy.sh):
+# - ACCOUNT_ADDRESS: 0x01955B38096A742046Dbe65B85460f479Ce9B2E0Bf36CD5fc2Db9A3562c79fF1
+# - RPC_URL: https://starknet-sepolia.public.blastapi.io
+# - Network: StarkNet Sepolia testnet
+
+# Manual deployment alternative (if deploy.sh doesn't work):
+# starkli declare target/dev/campus_contracts_StudentNFT.contract_class.json --account <account> --private-key $PRIVATE_KEY
+# starkli deploy <class_hash> --account <account> --private-key $PRIVATE_KEY
 ```
 
 ## Key User Flows
@@ -227,13 +268,23 @@ Use StarkNet Sepolia testnet for deployment:
 
 **Environment Variables (frontend/.env):**
 ```env
+# StarkNet Network Configuration
 VITE_STARKNET_NETWORK=sepolia
 VITE_STARKNET_RPC_URL=https://starknet-sepolia.public.blastapi.io
+
+# Deployed Contract Addresses (leave empty for demo mode)
 VITE_STUDENT_NFT_ADDRESS=0x...
 VITE_CAMPUS_TOKEN_ADDRESS=0x...
 VITE_STORE_ADDRESS=0x...
+
+# Block Explorer
 VITE_BLOCK_EXPLORER_URL=https://sepolia.voyager.online
+
+# Demo Mode (set to 'true' for demo, 'false' for production)
+VITE_DEMO_MODE=true
 ```
+
+**Note:** Copy from `.env.example` to start: `cp frontend/.env.example frontend/.env`
 
 **Contract Address Management:**
 - Update CONTRACT_ADDRESSES in utils/constants.ts after deployment
@@ -241,21 +292,37 @@ VITE_BLOCK_EXPLORER_URL=https://sepolia.voyager.online
 - Environment variables override for different networks
 
 **Demo/Production Modes:**
-- **Demo mode** (`VITE_DEMO_MODE=true`):
+- **Demo mode** (`VITE_DEMO_MODE=true` or forcibly enabled in code):
   - No wallet connection required - bypasses ArgentX entirely
   - Uses localStorage for state persistence (keys: demo_hasNFT, demo_studentInfo, demo_balance, demo_transactions)
   - Services detect demo mode and return mock data after simulated delays
   - Generates fake transaction hashes for UI consistency
   - Perfect for presentations and testing without deployed contracts
-- **Production mode** (`VITE_DEMO_MODE=false` or unset):
+- **Production mode** (`VITE_DEMO_MODE=false` in .env):
   - Requires ArgentX wallet extension installed
   - Connects to live StarkNet contracts via starknet.js
   - Real blockchain transactions with gas fees
   - Services throw errors if contract addresses not configured
-- **Mode switching**: Change VITE_DEMO_MODE in .env and restart dev server
-- **Current state** (AppContext.tsx:18-19): Demo mode forcibly disabled, always requires real wallet
+- **Mode switching**:
+  - Change VITE_DEMO_MODE in .env and restart dev server
+  - OR modify AppContext.tsx:29 (`setIsDemoMode(true)` line) to enable/disable
+- **Current state** (AppContext.tsx:29): Demo mode forcibly ENABLED via `setIsDemoMode(true)` in useEffect
+- **Demo mode resolution** (helpers.ts): Checks localStorage → .env variable → defaults to false
 
 ## Important Development Notes
+
+**Environment Setup:**
+```bash
+# First time setup - copy environment template
+cp frontend/.env.example frontend/.env
+
+# For demo mode (no blockchain required)
+# Edit .env and ensure VITE_DEMO_MODE=true (or leave contract addresses empty)
+
+# For production mode
+# Deploy contracts first, then .env will be auto-updated by deploy.sh
+# Or manually add contract addresses to .env
+```
 
 **Cairo Contract Structure:**
 - contracts/src/lib.cairo: Module declarations (includes student_nft and campus_token modules)
@@ -266,6 +333,14 @@ VITE_BLOCK_EXPLORER_URL=https://sepolia.voyager.online
 - Strict mode enabled
 - Build command runs type checking before Vite build: `tsc -b && vite build`
 - Use `npx tsc --noEmit` for type-only validation without building
+
+**Helper Utilities (utils/helpers.ts):**
+- `resolveDemoMode()`: Determines if app should run in demo mode (checks localStorage → env var → default false)
+- `formatTokenAmount(amount)`: Converts blockchain token amounts (18 decimals) to human-readable format
+- `parseTokenAmount(amount)`: Converts user input to blockchain token format with 18 decimals
+- `shortAddress(address)`: Formats wallet addresses to "0x1234...5678" for UI display
+- `getExplorerTxUrl(txHash, explorerUrl)`: Generates blockchain explorer transaction URLs
+- `stringToByteArray(str)` / `byteArrayToString(bytes)`: Data conversion for Cairo felt252 types
 
 **Wallet Integration Patterns:**
 - get-starknet returns wallet object, must call `.enable()` before accessing account
@@ -279,3 +354,4 @@ VITE_BLOCK_EXPLORER_URL=https://sepolia.voyager.online
 - Contract addresses from env vars can be empty strings - services handle gracefully in demo mode
 - Transaction hashes must be awaited via `waitForTransaction()` before showing success
 - StarkNet uses felt252 and u256 types - ensure proper type conversion in ABI calls
+- Token amounts need decimal conversion: use `formatTokenAmount()` and `parseTokenAmount()` from helpers.ts
